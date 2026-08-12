@@ -18,28 +18,32 @@ export function stepBody(body, dt, solids) {
   body.vy += GRAVITY * dt;
   if (body.vy > MAX_FALL) body.vy = MAX_FALL;
 
-  // X axis: integrate then resolve.
+  // X axis: integrate then resolve. Capture direction before the loop so
+  // that zeroing vx against the first overlapping solid doesn't cause a
+  // second overlapping solid to be skipped in the same pass.
   body.x += body.vx * dt;
+  const dirX = Math.sign(body.vx);
   for (const solid of solids) {
     if (!aabbOverlap(body, solid)) continue;
-    if (body.vx > 0) {
+    if (dirX > 0) {
       body.x = solid.x - body.w;
       body.vx = 0;
-    } else if (body.vx < 0) {
+    } else if (dirX < 0) {
       body.x = solid.x + solid.w;
       body.vx = 0;
     }
   }
 
-  // Y axis: integrate then resolve.
+  // Y axis: integrate then resolve. Same direction-capture fix as X.
   body.y += body.vy * dt;
+  const dirY = Math.sign(body.vy);
   for (const solid of solids) {
     if (!aabbOverlap(body, solid)) continue;
-    if (body.vy > 0) {
+    if (dirY > 0) {
       body.y = solid.y - body.h;
       body.vy = 0;
       body.onGround = true;
-    } else if (body.vy < 0) {
+    } else if (dirY < 0) {
       body.y = solid.y + solid.h;
       body.vy = 0;
     }

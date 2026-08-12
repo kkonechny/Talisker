@@ -28,6 +28,20 @@ test('horizontal motion is blocked by a wall', () => {
   assert.equal(b.vx, 0);
 });
 
+test('horizontal motion resolves against the nearest of two overlapping walls', () => {
+  const wallA = { x: 40, y: 0, w: 20, h: 200 };
+  const wallB = { x: 35, y: 0, w: 10, h: 200 };
+  // Starting close enough that a single step's integration lands the body
+  // inside BOTH wall tiles' overlap zones at once, so resolving against the
+  // farther solid (A) must not skip resolving against the nearer one (B).
+  const b = { x: 30, y: 92 - 8, w: 8, h: 8, vx: 200, vy: 0, onGround: true };
+  stepBody(b, 1 / 60, [ground, wallA, wallB]);
+  assert.equal(b.x, wallB.x - b.w);
+  assert.equal(b.vx, 0);
+  assert.ok(!aabbOverlap(b, wallA));
+  assert.ok(!aabbOverlap(b, wallB));
+});
+
 test('aabbOverlap detects overlap and non-overlap', () => {
   assert.ok(aabbOverlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 5, w: 10, h: 10 }));
   assert.ok(!aabbOverlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 20, y: 0, w: 5, h: 5 }));
