@@ -5,11 +5,10 @@
 const STEP = 1 / 60;
 const MAX_ACCUMULATED = 0.25;
 
-export function createEngine(canvas) {
+export function createEngine(canvas, input) {
   const ctx = canvas.getContext('2d');
 
   let scene = null;
-  let input = null;
   let accumulator = 0;
   let lastTime = null;
   let running = false;
@@ -46,11 +45,10 @@ export function createEngine(canvas) {
     if (scene) scene.render(ctx);
   }
 
-  // `input` is the object returned by createInput(); the engine threads it
-  // through to scene.update(dt, input) every step.
-  function start(inputSource) {
+  // `input` (the object returned by createInput()) is supplied at
+  // construction and threaded through to scene.update(dt, input) every step.
+  function start() {
     if (running) return;
-    input = inputSource;
     running = true;
     lastTime = null;
     accumulator = 0;

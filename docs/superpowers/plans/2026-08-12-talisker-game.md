@@ -57,7 +57,7 @@ tests/leaderboard.test.mjs
 - Create: `index.html`, `css/style.css`, `js/config.js`, `js/engine.js`, `js/input.js`, `js/main.js`
 
 **Interfaces:**
-- Produces: `createEngine(canvas)` → `{ setScene(scene), start() }`; a scene is `{ enter?(), update(dt, input), render(ctx) }`, `dt` fixed at 1/60.
+- Produces: `createEngine(canvas, input)` → `{ setScene(scene), start() }`; a scene is `{ enter?(), update(dt, input), render(ctx) }`, `dt` fixed at 1/60; the engine passes its `input` to every `scene.update`.
 - Produces: `createInput(canvas)` → `{ state: {left,right,jump,pounce,pause}, justPressed(name), consume(name) }`. Keyboard: ArrowLeft/A=left, ArrowRight/D=right, Space/ArrowUp/W=jump, Shift/X=pounce, P/Escape=pause. Touch: four DOM buttons (`#btn-left`, `#btn-right`, `#btn-jump`, `#btn-pounce`) using pointer events (multi-touch safe: track active pointer ids per button).
 - Produces: canvas is 320×180; CSS scales it to `min(100vw/320, 100vh/180)` integer-ish scale, centered on black; `image-rendering: pixelated`.
 

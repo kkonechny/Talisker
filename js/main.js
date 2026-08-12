@@ -64,7 +64,7 @@ const testScene = {
 
 const canvas = document.getElementById('game');
 const input = createInput(canvas);
-const engine = createEngine(canvas);
+const engine = createEngine(canvas, input);
 
 engine.setScene(testScene);
-engine.start(input);
+engine.start();
