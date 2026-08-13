@@ -20,6 +20,7 @@ import {
   saveLastInitials,
   fetchTop10,
   submitScore,
+  hasConfig,
 } from './leaderboard.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { rankTitle } from './scoring.js';
@@ -71,12 +72,16 @@ export function createTitleScene(game) {
   let catAnimTime = 0;
   let board = [];
   // 'local' covers both "haven't tried the shared fetch yet" and "fetch is
-  // still pending" — in both cases we show the local board, unlabeled, per
-  // spec. 'shared' = fetch succeeded, board holds the shared top-10.
-  // 'offline' = fetch failed/timed out, board still holds the local top-10.
+  // still pending" — in both cases we show the local board. 'shared' = fetch
+  // succeeded, board holds the shared top-10. 'offline' = fetch failed/timed
+  // out, board still holds the local top-10.
   let boardState = 'local';
   let started = false;
   let onPointerDown = null;
+  // Whether a shared-leaderboard config is present at all. When it isn't,
+  // there's no shared fetch to attempt or retry — the board is permanently
+  // local, and no retry control can ever succeed, so it's never shown.
+  let configured = false;
   // Bumped on every fetch kickoff (enter + each retry tap) so a slow/late
   // response from a superseded attempt can't clobber a newer one's result.
   let fetchSeq = 0;
@@ -99,7 +104,7 @@ export function createTitleScene(game) {
     onPointerDown = (e) => {
       const { x, y } = toCanvasCoords(e, game.canvas);
       if (inBox(x, y, MUTE_HIT_BOX)) return; // main.js's own listener owns this tap
-      if (boardState === 'offline' && inBox(x, y, RETRY_HIT_BOX)) {
+      if (configured && boardState === 'offline' && inBox(x, y, RETRY_HIT_BOX)) {
         boardState = 'local'; // back to "pending" while the retry is in flight
         refreshSharedBoard();
         return;
@@ -133,7 +138,11 @@ export function createTitleScene(game) {
     started = false;
     board = getLocalScores(window.localStorage);
     boardState = 'local';
-    refreshSharedBoard();
+    configured = hasConfig(sharedLeaderboardConfig());
+    // No config means no shared leaderboard exists to fetch or retry — stay
+    // on the local board permanently rather than kick off a call that
+    // fetchTop10 would just resolve to null anyway.
+    if (configured) refreshSharedBoard();
     game.audio?.play('title');
     attachListeners();
   }
@@ -187,9 +196,19 @@ export function createTitleScene(game) {
     ctx.fillRect(8, top - 4, SCREEN_W - 16, SCREEN_H - top - 4);
     ctx.restore();
 
-    const header = boardState === 'offline' ? 'OFFLINE SCORES' : boardState === 'shared' ? 'TOP SCORES ☁' : 'TOP SCORES';
+    // No config -> permanently local, labeled so it never implies a retry
+    // could ever succeed. Configured-but-failed -> "offline" with a retry.
+    // Configured-and-succeeded -> "shared", spelled out as text rather than
+    // a glyph (see the retry note below on why: same tofu-font risk).
+    const header = !configured
+      ? 'LOCAL SCORES'
+      : boardState === 'offline'
+        ? 'OFFLINE SCORES'
+        : boardState === 'shared'
+          ? 'TOP SCORES SHARED'
+          : 'TOP SCORES';
     outlinedText(ctx, header, SCREEN_W / 2, top, '#e8c04a', 'center');
-    if (boardState === 'offline') {
+    if (configured && boardState === 'offline') {
       // Plain text, no glyph: the canvas monospace font in some browsers
       // doesn't carry U+21BB (↻) and falls back to an unrelated-looking tofu
       // glyph, unlike the ▲▼◄► already used elsewhere on these screens.
@@ -256,6 +275,24 @@ function cycleChar(ch, dir) {
   return String.fromCharCode(((code + dir + 26) % 26) + 65);
 }
 
+/** Mirrors leaderboard.js's own top-10 cap (not exported there). */
+const LOCAL_TOP10_SIZE = 10;
+
+/**
+ * Whether `score` would actually land in the local top-10 if saved right
+ * now — i.e. whether "NEW HIGH SCORE!" is a true claim. A zero score never
+ * qualifies (a run that banked nothing isn't a high score), and ties don't
+ * bump an existing entry off a full board, matching saveLocalScore's own
+ * stable-sort/slice behavior.
+ */
+function wouldEnterLocalTop10(storage, score) {
+  if (!(score > 0)) return false;
+  const existing = getLocalScores(storage);
+  if (existing.length < LOCAL_TOP10_SIZE) return true;
+  const lowest = existing[existing.length - 1].score;
+  return score > lowest;
+}
+
 export function createInitialsScene(game) {
   let letters = ['A', 'A', 'A'];
   let slotIndex = 0;
@@ -263,6 +300,7 @@ export function createInitialsScene(game) {
   let submitted = false;
   let onPointerDown = null;
   let onKeyDown = null;
+  let isNewHighScore = false;
 
   function cycleLetter(slot, dir) {
     letters[slot] = cycleChar(letters[slot], dir);
@@ -330,13 +368,17 @@ export function createInitialsScene(game) {
 
     const name = letters.join('');
     saveLastInitials(window.localStorage, name);
-    saveLocalScore(window.localStorage, { name, score: game.score.points });
+    // A zero-point run has nothing worth remembering — don't let it occupy a
+    // local top-10 slot (or displace a real score once the board fills up).
+    if (game.score.points > 0) {
+      saveLocalScore(window.localStorage, { name, score: game.score.points });
+    }
     // Fire-and-forget: posts the same entry to the shared Supabase
-    // leaderboard. The local save above is unconditional and already done —
-    // submitScore resolves false (never throws/rejects) on any failure
-    // (empty config, network, timeout), so there's nothing to await or
-    // catch here, and the title screen's own fetch will show the new score
-    // if this lands.
+    // leaderboard, independent of the local save above (and its score>0
+    // guard) — submitScore resolves false (never throws/rejects) on any
+    // failure (empty config, network, timeout), so there's nothing to await
+    // or catch here, and the title screen's own fetch will show the new
+    // score if this lands.
     submitScore(window.fetch.bind(window), sharedLeaderboardConfig(), { name, score: game.score.points });
     game.audio?.play('fanfare');
     game.onInitialsSubmit?.(game);
@@ -359,6 +401,10 @@ export function createInitialsScene(game) {
     slotIndex = 0;
     worldTime = 0;
     submitted = false;
+    // Computed once against the board as it stands before this run's score
+    // is saved, so the heading never claims a "high score" the board itself
+    // won't actually reflect.
+    isNewHighScore = wouldEnterLocalTop10(window.localStorage, game.score.points);
     attachListeners();
   }
 
@@ -386,7 +432,7 @@ export function createInitialsScene(game) {
 
   function render(ctx) {
     drawSky(ctx, MENU_SKY);
-    outlinedText(ctx, 'NEW HIGH SCORE!', SCREEN_W / 2, 20, '#e8c04a', 'center');
+    outlinedText(ctx, isNewHighScore ? 'NEW HIGH SCORE!' : 'RUN COMPLETE', SCREEN_W / 2, 20, '#e8c04a', 'center');
     outlinedText(ctx, String(Math.floor(game.score.points)).padStart(6, '0'), SCREEN_W / 2, 32, '#fdf6ec', 'center');
     outlinedText(ctx, 'ENTER YOUR INITIALS', SCREEN_W / 2, 58, '#fdf6ec', 'center');
 

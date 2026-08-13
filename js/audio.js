@@ -152,8 +152,8 @@ const SFX = {
     });
   },
 
-  // Bright rising 3-note motif — title screen sting. Not wired to a scene
-  // yet (Task 9 owns the title scene); implemented ahead of time per brief.
+  // Bright rising 3-note motif — title screen sting. Wired to the title
+  // scene's enter() (see menuScenes.js).
   title(ctx, dest) {
     const notes = [C5, E5, G5];
     notes.forEach((freq, i) => {
@@ -212,6 +212,13 @@ export function createAudio() {
     if (muted) return;
     const fn = SFX[name];
     if (!fn) return;
+    // If the context already exists and is still suspended, the mobile
+    // autoplay gate hasn't been cleared yet (unlock() only resumes it on a
+    // user gesture). Scheduling now would just queue the sound silently
+    // until resume() eventually fires — e.g. the title jingle landing late,
+    // right on top of Level 1's first sfx — and Chrome logs an autoplay
+    // warning for the attempt. Bail out instead of create-and-queue.
+    if (ctx && ctx.state === 'suspended') return;
     ensureContext();
     fn(ctx, masterGain);
   }

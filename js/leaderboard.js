@@ -97,7 +97,8 @@ export function saveLastInitials(storage, name) {
 const FETCH_TIMEOUT_MS = 3000;
 const MAX_SCORE = 1_000_000;
 
-function hasConfig(cfg) {
+/** Whether `cfg` ({url, key}) has enough to attempt a shared-leaderboard call. */
+export function hasConfig(cfg) {
   return Boolean(cfg && cfg.url && cfg.key);
 }
 

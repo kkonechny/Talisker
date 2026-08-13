@@ -57,6 +57,8 @@ const HIT_BOUNCE_VY = -110;
 const VICTORY_MAX = 3.5; // fail-safe so the walk-over can never stall
 const BOSS_FALL_VY = 90;
 const MAX_MINIONS = 8;
+/** Disco's total minion spawns for the whole fight — closes unbounded score farming. */
+const MAX_MINION_SPAWNS_PER_FIGHT = 20;
 
 /** Where Talisker enters (and re-enters) the arena. */
 const ARENA_SPAWN_X = 24;
@@ -123,6 +125,7 @@ export function createBossScene(game, levelIndex) {
   let minions = [];
   let popups = [];
   let sparkles = [];
+  let totalMinionsSpawned = 0;
 
   function addPopup(text, x, y, color) {
     popups.push({ text, x, y, life: 1, color });
@@ -171,6 +174,7 @@ export function createBossScene(game, levelIndex) {
     minions = [];
     popups = [];
     sparkles = [];
+    totalMinionsSpawned = 0;
     game.audio?.play('banner');
   }
 
@@ -226,6 +230,13 @@ export function createBossScene(game, levelIndex) {
 
   function collectMinions() {
     for (const spawn of boss.consumeMinionSpawns()) {
+      // Always drain the boss's queue (never let it build up unconsumed),
+      // but stop turning spawns into catchable minions once the fight's
+      // total budget is spent — otherwise a fight left running indefinitely
+      // against a vulnerable-but-unpounced disco boss can farm the catch
+      // combo for unbounded score.
+      if (totalMinionsSpawned >= MAX_MINION_SPAWNS_PER_FIGHT) continue;
+      totalMinionsSpawned++;
       minions.push(createReflection(spawn.x, spawn.y, 34));
       if (minions.length > MAX_MINIONS) minions.shift();
     }

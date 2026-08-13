@@ -52,12 +52,6 @@ function bossRequested() {
   return raw !== null && raw !== '0' && raw !== 'false';
 }
 
-/** `?scores=1` — dev shortcut: jump straight to initials with a fake score. */
-function scoresRequested() {
-  const raw = params.get('scores');
-  return raw !== null && raw !== '0' && raw !== 'false';
-}
-
 const canvas = document.getElementById('game');
 const input = createInput(canvas);
 const engine = createEngine(canvas, input);
@@ -78,6 +72,10 @@ const game = {
   onBossContained: null,
   onTitleStart: null,
   onInitialsSubmit: null,
+  // Set true when the run was booted via a dev shortcut (`?level=`/`?boss=`)
+  // rather than a normal title-screen start. A dev run's score is never
+  // real, so it must never reach the leaderboard — see onBossContained.
+  devRun: false,
 };
 
 // Mobile autoplay policy: the AudioContext can only start/resume from inside
@@ -154,6 +152,7 @@ function showInitials() {
 function startGame() {
   game.score = createScore();
   game.meter = createMeter();
+  game.devRun = false;
   startLevel(0);
 }
 
@@ -164,10 +163,16 @@ game.onLevelEnd = (g) => {
 
 // Containing a boss advances to the next level — except after the last
 // boss (L3), which goes to the initials/leaderboard scene instead of
-// wrapping back to level 1.
+// wrapping back to level 1. A dev-param run (`?level=`/`?boss=`) never has a
+// legitimate score, so it goes back to the title instead of the initials
+// scene — no score submission.
 game.onBossContained = (g) => {
   if (g.levelIndex >= LEVELS.length - 1) {
-    showInitials();
+    if (g.devRun) {
+      showTitle();
+    } else {
+      showInitials();
+    }
   } else {
     startLevel(g.levelIndex + 1);
   }
@@ -182,12 +187,10 @@ game.onTitleStart = (g) => startGame();
 // (now updated) local board on its own enter().
 game.onInitialsSubmit = () => showTitle();
 
-if (scoresRequested()) {
-  // Dev shortcut: skip straight to the initials scene with a fake score, so
-  // the picker/leaderboard can be exercised without playing the whole game.
-  game.score.points = 12345;
-  showInitials();
-} else if (bossRequested()) {
+const usingDevParams = bossRequested() || levelRequested();
+game.devRun = usingDevParams;
+
+if (bossRequested()) {
   startBoss(game.levelIndex);
 } else if (levelRequested()) {
   startLevel(game.levelIndex);
@@ -197,5 +200,8 @@ if (scoresRequested()) {
 engine.start();
 
 // Handy during development (and for the boss/flow tasks): inspect live state
-// from the console.
-window.talisker = { game, engine, input };
+// from the console. Gated behind a dev param (`?level=`/`?boss=`) so a normal
+// player load never gets a debug handle hanging off `window`.
+if (usingDevParams) {
+  window.talisker = { game, engine, input };
+}

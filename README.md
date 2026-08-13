@@ -16,7 +16,7 @@ before they take over the ceiling entirely.
   and English Bay Sunset — each with its own parallax skyline, hazards
   (gulls, crows, raccoons, runaway carts) and platforming layout.
 - **Evil reflection bosses** — The Puddle Prism, The Disco Ball, and The
-  Sunset Glare. Every level ends with one. Pounce them enough times to
+  Skyline Glare. Every level ends with one. Pounce them enough times to
   shrink them down and contain them; nobody panics, but nobody looks away
   either.
 - **String nourishment** — Talisker runs on a string meter, not hit points.

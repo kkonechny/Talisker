@@ -34,7 +34,7 @@ export const BOSS_FLASH_TIME = 0.15;
 export const BOSS_NAMES = {
   prism: 'THE PUDDLE PRISM',
   disco: 'THE DISCO BALL',
-  glare: 'THE SUNSET GLARE',
+  glare: 'THE SKYLINE GLARE',
 };
 
 /**
