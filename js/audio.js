@@ -212,14 +212,17 @@ export function createAudio() {
     if (muted) return;
     const fn = SFX[name];
     if (!fn) return;
-    // If the context already exists and is still suspended, the mobile
-    // autoplay gate hasn't been cleared yet (unlock() only resumes it on a
-    // user gesture). Scheduling now would just queue the sound silently
-    // until resume() eventually fires — e.g. the title jingle landing late,
-    // right on top of Level 1's first sfx — and Chrome logs an autoplay
-    // warning for the attempt. Bail out instead of create-and-queue.
-    if (ctx && ctx.state === 'suspended') return;
-    ensureContext();
+    // Never create the context here, and never schedule against one that's
+    // still suspended. unlock() (wired to the first pointerdown/keydown) is
+    // the only thing allowed to create/resume the AudioContext, inside a
+    // real user gesture. Before that gesture has happened, ctx is null —
+    // creating it here (e.g. the boot-time title jingle) would make it
+    // outside a gesture, which Chrome flags with an autoplay warning, and
+    // scheduling against it would just queue the sound to burst out once
+    // unlock() eventually resumes it (the title jingle landing late, right
+    // on top of Level 1's first sfx). So: no context yet, or still
+    // suspended -> skip the sound silently instead of create-and-queue.
+    if (!ctx || ctx.state === 'suspended') return;
     fn(ctx, masterGain);
   }
 
