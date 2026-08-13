@@ -13,6 +13,8 @@ import { createMeter } from './stringMeter.js';
 import { createLevelScene } from './scenes.js';
 import { createBossScene } from './bossScene.js';
 import { LEVELS } from './levels.js';
+import { createAudio } from './audio.js';
+import { MUTE_HIT_BOX } from './render.js';
 
 const WIDTH = 320;
 const HEIGHT = 180;
@@ -49,13 +51,45 @@ const game = {
   score: createScore(),
   meter: createMeter(),
   levelIndex: requestedLevelIndex(),
-  audio: null, // Task 8
+  audio: createAudio(),
   input,
   engine,
   scene: null,
   onLevelEnd: null,
   onBossContained: null,
 };
+
+// Mobile autoplay policy: the AudioContext can only start/resume from inside
+// a user gesture handler. Wire unlock() to the very first pointerdown or
+// keydown anywhere on the page; `{ once: true }` means each listener fires
+// at most once, and unlock() itself is idempotent (safe if both fire).
+window.addEventListener('pointerdown', () => game.audio.unlock(), { once: true });
+window.addEventListener('keydown', () => game.audio.unlock(), { once: true });
+
+// `M` toggles mute. Kept as a standalone listener here (rather than folded
+// into input.js's KEY_MAP/ACTIONS) since mute isn't a gameplay action scenes
+// read every frame — it's a one-shot side effect on the audio object.
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM') game.audio.toggleMute();
+});
+
+// HUD mute icon: a small canvas-corner tap target (see render.js's
+// MUTE_HIT_BOX). The canvas is drawn at a fixed 320x180 internal resolution
+// and scaled up via CSS transform, so pointer coordinates are mapped back
+// through the canvas's on-screen rect before hit-testing.
+canvas.addEventListener('pointerdown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * WIDTH;
+  const y = ((e.clientY - rect.top) / rect.height) * HEIGHT;
+  if (
+    x >= MUTE_HIT_BOX.x &&
+    x <= MUTE_HIT_BOX.x + MUTE_HIT_BOX.w &&
+    y >= MUTE_HIT_BOX.y &&
+    y <= MUTE_HIT_BOX.y + MUTE_HIT_BOX.h
+  ) {
+    game.audio.toggleMute();
+  }
+});
 
 function startLevel(index) {
   game.levelIndex = index;

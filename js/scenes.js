@@ -166,6 +166,7 @@ export function createLevelScene(game, levelIndex) {
     player.vx = 0;
     game.score.addFlop();
     addPopup('-250', player.x + PLAYER_W / 2 - camX, player.y - 10, '#c0392b');
+    game.audio?.play('flop');
   }
 
   function respawn() {
@@ -188,6 +189,7 @@ export function createLevelScene(game, levelIndex) {
     pounceTimer = 0;
     clearBonus = Math.max(0, Math.floor(timeRemaining));
     game.score.addTimeBonus(clearBonus);
+    game.audio?.play('fanfare');
   }
 
   function isPouncing() {
@@ -218,20 +220,24 @@ export function createLevelScene(game, levelIndex) {
         if (game.score.combo >= 2) {
           addPopup(comboLabel(game.score.combo), player.x + PLAYER_W / 2 - camX, player.y - 12);
         }
+        game.audio?.play('catch');
       } else if (e.type === 'string') {
         e.alive = false;
         game.meter.refill(STRING_REFILL);
         addSparkles(e.x + e.w / 2, e.y + e.h / 2, '#5aa15a');
         addPopup('+STRING', player.x + PLAYER_W / 2 - camX, player.y - 12, '#5aa15a');
+        game.audio?.play('string');
       } else if (e.type === 'bill') {
         e.alive = false;
         game.score.addBill();
         addSparkles(e.x + e.w / 2, e.y + e.h / 2, '#2ecc71');
         addPopup('DOUBLE!', player.x + PLAYER_W / 2 - camX, player.y - 12, '#2ecc71');
+        game.audio?.play('bill');
       } else if (e.type === 'hazard' && invulnTimer <= 0) {
         game.meter.damage(HAZARD_DAMAGE);
         invulnTimer = INVULN_TIME;
         addPopup('-20', player.x + PLAYER_W / 2 - camX, player.y - 12, '#c0392b');
+        game.audio?.play('hurt');
       }
     }
   }
@@ -288,7 +294,10 @@ export function createLevelScene(game, levelIndex) {
 
       if (input.justPressed('jump')) {
         input.consume('jump');
-        if (player.onGround) player.vy = JUMP_VY;
+        if (player.onGround) {
+          player.vy = JUMP_VY;
+          game.audio?.play('jump');
+        }
       }
 
       if (input.justPressed('pounce')) {
@@ -297,6 +306,7 @@ export function createLevelScene(game, levelIndex) {
         pounceElapsed = 0;
         player.vx = facing * POUNCE_VX;
         player.vy = POUNCE_VY;
+        game.audio?.play('pounce');
       }
     }
 
@@ -419,6 +429,7 @@ export function createLevelScene(game, levelIndex) {
       popups,
       message,
       messageSub,
+      muted: game.audio?.muted,
     });
   }
 

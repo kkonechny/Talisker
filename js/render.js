@@ -193,11 +193,55 @@ function meterColor(value) {
 }
 
 /**
+ * Top-right mute tap target, in canvas-internal px. Scenes/main.js hit-test
+ * pointerdown coordinates (mapped through the canvas's CSS scale) against
+ * this box to toggle audio.
+ */
+export const MUTE_HIT_BOX = { x: SCREEN_W - 20, y: 0, w: 20, h: 20 };
+
+/** Small speaker glyph: an open arc when live, a red slash when muted. */
+function drawMuteIcon(ctx, muted) {
+  const cx = SCREEN_W - 10;
+  const cy = 10;
+  ctx.save();
+  ctx.fillStyle = 'rgba(32,36,46,0.55)';
+  ctx.fillRect(MUTE_HIT_BOX.x, MUTE_HIT_BOX.y, MUTE_HIT_BOX.w, MUTE_HIT_BOX.h);
+
+  ctx.fillStyle = '#fdf6ec';
+  ctx.fillRect(cx - 6, cy - 2, 3, 4);
+  ctx.beginPath();
+  ctx.moveTo(cx - 3, cy - 2);
+  ctx.lineTo(cx, cy - 5);
+  ctx.lineTo(cx, cy + 5);
+  ctx.lineTo(cx - 3, cy + 2);
+  ctx.closePath();
+  ctx.fill();
+
+  if (muted) {
+    ctx.strokeStyle = '#c0392b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, cy - 6);
+    ctx.lineTo(cx + 6, cy + 6);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#5aa15a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx + 1, cy, 5, -0.6, 0.6);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
  * hud = { points, meterValue, timeRemaining, levelName, levelSubtitle,
  *         nameTimer, popups: [{x, y, text, life, color}],
- *         message, messageSub }
+ *         message, messageSub, muted }
  * `message` (with optional `messageSub`) draws the centered card used for
  * LEVEL CLEAR and PAUSED, and suppresses the level-name card.
+ * `muted` (boolean) draws the top-right mute icon; omit/false renders it
+ * in its "live" state.
  */
 export function drawHUD(ctx, hud) {
   outlinedText(ctx, String(Math.floor(hud.points)).padStart(6, '0'), 4, 4);
@@ -244,6 +288,8 @@ export function drawHUD(ctx, hud) {
     outlinedText(ctx, hud.message, SCREEN_W / 2, 74, '#fdf6ec', 'center');
     if (hud.messageSub) outlinedText(ctx, hud.messageSub, SCREEN_W / 2, 90, '#e8c04a', 'center');
   }
+
+  drawMuteIcon(ctx, Boolean(hud.muted));
 }
 
 export function drawSparkles(ctx, sparkles, camX) {

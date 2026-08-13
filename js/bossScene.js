@@ -171,6 +171,7 @@ export function createBossScene(game, levelIndex) {
     minions = [];
     popups = [];
     sparkles = [];
+    game.audio?.play('banner');
   }
 
   function isPouncing() {
@@ -186,6 +187,7 @@ export function createBossScene(game, levelIndex) {
     player.vx = 0;
     game.score.addFlop();
     addPopup('-250', player.x + PLAYER_W / 2, player.y - 10, '#c0392b');
+    game.audio?.play('flop');
   }
 
   /** Respawn at the entrance. The boss is untouched — its size carries over. */
@@ -211,6 +213,7 @@ export function createBossScene(game, levelIndex) {
     game.score.addBossBonus(levelIndex);
     addSparkles(boss.x, boss.y, '#fdf6ec', 14);
     addPopup(`+${bonus}`, boss.x, boss.y - 16, '#e8c04a');
+    game.audio?.play('contain');
   }
 
   function startCard() {
@@ -218,6 +221,7 @@ export function createBossScene(game, levelIndex) {
     cardTimer = CARD_TIME;
     player.vx = 0;
     addSparkles(boss.x, boss.y, '#e8c04a', 10);
+    game.audio?.play('fanfare');
   }
 
   function collectMinions() {
@@ -240,6 +244,7 @@ export function createBossScene(game, levelIndex) {
     player.vy = HIT_BOUNCE_VY;
     addSparkles(boss.x, boss.y, '#fdf6ec', 10);
     if (!boss.contained) addPopup('SHRINK!', boss.x, boss.y - 12, '#fdf6ec');
+    game.audio?.play('hit');
   }
 
   function handleBeams() {
@@ -250,6 +255,7 @@ export function createBossScene(game, levelIndex) {
       game.meter.damage(HAZARD_DAMAGE);
       invulnTimer = INVULN_TIME;
       addPopup(`-${HAZARD_DAMAGE}`, player.x + PLAYER_W / 2, player.y - 12, '#c0392b');
+      game.audio?.play('hurt');
       return;
     }
   }
@@ -625,6 +631,7 @@ export function createBossScene(game, levelIndex) {
       popups,
       message,
       messageSub,
+      muted: game.audio?.muted,
     });
 
     if (mode !== 'intro') drawSizeBar(ctx);
