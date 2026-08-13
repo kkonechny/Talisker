@@ -30,6 +30,7 @@ import {
   HAZARD_DAMAGE,
   STRING_REFILL,
 } from './entities.js';
+import { comboMultiplier } from './scoring.js';
 import { drawSprite } from './sprites.js';
 import { drawSky, drawParallax, drawSolids, drawHUD, drawSparkles } from './render.js';
 
@@ -75,9 +76,20 @@ function clamp(v, lo, hi) {
 }
 
 function comboLabel(combo) {
-  const multiplier = Math.min(1 + 0.5 * (combo - 1), 4);
+  const multiplier = comboMultiplier(combo);
   const text = Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1);
   return `x${text}!`;
+}
+
+/**
+ * Drop any latched jump/pounce press that no branch will act on this frame.
+ * `justPressed` latches until consumed, so without this a press made during a
+ * pounce, flop, clear card or pause would replay later — even in the next level.
+ */
+function dropActionInputs(input) {
+  if (!input) return;
+  input.consume('jump');
+  input.consume('pounce');
 }
 
 export function createLevelScene(game, levelIndex) {
@@ -150,6 +162,9 @@ export function createLevelScene(game, levelIndex) {
   }
 
   function enter() {
+    // A fresh level never inherits presses latched during the previous one.
+    dropActionInputs(game.input);
+    if (game.input) game.input.consume('pause');
     entities = buildEntities();
     player.x = SPAWN_X;
     player.y = GROUND_TOP - PLAYER_H;
@@ -295,6 +310,8 @@ export function createLevelScene(game, levelIndex) {
 
   function updatePlay(dt, input) {
     if (isPouncing()) {
+      // Mid-pounce: input isn't read, so presses must not survive to replay.
+      dropActionInputs(input);
       pounceTimer -= dt;
       pounceElapsed += dt;
       player.vx = facing * POUNCE_VX;
@@ -361,11 +378,17 @@ export function createLevelScene(game, levelIndex) {
   }
 
   function update(dt, input) {
+    const wasPaused = mode === 'paused';
     if (input.justPressed('pause')) {
       input.consume('pause');
       if (mode === 'play') mode = 'paused';
       else if (mode === 'paused') mode = 'play';
     }
+
+    // Only the not-pouncing play branch reads jump/pounce. Anything else this
+    // frame — paused, just-unpaused, flopping, clear card — must throw the
+    // press away rather than let it latch for a later frame or a later level.
+    if (mode !== 'play' || wasPaused) dropActionInputs(input);
 
     if (mode === 'paused') return;
 

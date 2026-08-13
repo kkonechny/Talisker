@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createScore, rankTitle } from '../js/scoring.js';
+import { createScore, rankTitle, comboMultiplier } from '../js/scoring.js';
 
 test('single catch scores 100', () => {
   const s = createScore();
@@ -22,6 +22,28 @@ test('combo multiplier caps at 4x (8 rapid catches)', () => {
   // 100,150,200,250,300,350,400,400 (7th & 8th hit the 4x cap)
   assert.equal(s.points, 100 + 150 + 200 + 250 + 300 + 350 + 400 + 400);
   assert.equal(s.combo, 8);
+});
+
+test('comboMultiplier ramps 1x, 1.5x, 2x ... and caps at 4x', () => {
+  assert.equal(comboMultiplier(0), 1); // no catches yet still reads as 1x
+  assert.equal(comboMultiplier(1), 1);
+  assert.equal(comboMultiplier(2), 1.5);
+  assert.equal(comboMultiplier(3), 2);
+  assert.equal(comboMultiplier(7), 4);
+  assert.equal(comboMultiplier(8), 4);
+  assert.equal(comboMultiplier(99), 4);
+});
+
+test('comboMultiplier is the multiplier addCatch actually pays out', () => {
+  // The HUD labels the combo popup with comboMultiplier(); if it ever drifted
+  // from the scoring math the player would be told the wrong number.
+  const s = createScore();
+  for (let combo = 1; combo <= 8; combo++) {
+    const before = s.points;
+    s.addCatch();
+    assert.equal(s.combo, combo);
+    assert.equal(s.points - before, 100 * comboMultiplier(combo), `catch #${combo}`);
+  }
 });
 
 test('combo expires after more than 4s without a catch', () => {

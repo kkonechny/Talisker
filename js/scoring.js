@@ -14,6 +14,16 @@ export function rankTitle(rankIndex) {
   return RANK_TITLES[rankIndex] ?? '';
 }
 
+/**
+ * Points multiplier for the Nth catch in a combo: 1x, 1.5x, 2x, ... capped at
+ * COMBO_MULTIPLIER_CAP. The single source of truth — addCatch() scores with it
+ * and the HUD labels the combo popup with it, so the two can never drift.
+ * A combo of 0 or 1 (the first catch) is worth 1x.
+ */
+export function comboMultiplier(combo) {
+  return Math.min(1 + 0.5 * (Math.max(1, combo) - 1), COMBO_MULTIPLIER_CAP);
+}
+
 export function createScore() {
   const state = {
     points: 0,
@@ -28,8 +38,7 @@ export function createScore() {
     addCatch() {
       if (state.comboWindowRemaining <= 0) state.combo = 0;
       state.combo += 1;
-      const multiplier = Math.min(1 + 0.5 * (state.combo - 1), COMBO_MULTIPLIER_CAP);
-      let amount = CATCH_BASE * multiplier;
+      let amount = CATCH_BASE * comboMultiplier(state.combo);
       if (state.doubleActive()) amount *= 2;
       state.points += amount;
       state.comboWindowRemaining = COMBO_WINDOW;

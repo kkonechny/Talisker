@@ -194,8 +194,10 @@ function meterColor(value) {
 
 /**
  * hud = { points, meterValue, timeRemaining, levelName, levelSubtitle,
- *         nameTimer, popups: [{x, y, text, life}], message, messageSub,
- *         paused }
+ *         nameTimer, popups: [{x, y, text, life, color}],
+ *         message, messageSub }
+ * `message` (with optional `messageSub`) draws the centered card used for
+ * LEVEL CLEAR and PAUSED, and suppresses the level-name card.
  */
 export function drawHUD(ctx, hud) {
   outlinedText(ctx, String(Math.floor(hud.points)).padStart(6, '0'), 4, 4);
@@ -242,7 +244,6 @@ export function drawHUD(ctx, hud) {
 }
 
 export function drawSparkles(ctx, sparkles, camX) {
-  ctx.fillStyle = '#fdf6ec';
   for (const s of sparkles) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, s.life / 0.3));

@@ -191,15 +191,19 @@ test('each level has three parallax layers at 0.2/0.5/0.8', () => {
 
 test('reachability smoke check: no horizontal gap in the path wider than 96px', () => {
   LEVELS.forEach((level, i) => {
-    const sorted = [...level.solids].sort((a, b) => a.x - b.x);
-    let reach = sorted[0].x + sorted[0].w;
-    for (let k = 1; k < sorted.length; k++) {
-      const s = sorted[k];
+    // Ground row only: a floating platform must never mask a pit in the floor.
+    // Seeded at x=0 so a gap at the very start of the level is caught too.
+    const groundRow = level.solids
+      .filter((s) => s.y === GROUND_TOP)
+      .sort((a, b) => a.x - b.x);
+    assert.ok(groundRow.length > 0, `level ${i} has no ground row`);
+    let reach = 0;
+    for (const s of groundRow) {
       const gap = s.x - reach;
-      assert.ok(gap <= MAX_GAP, `level ${i}: ${gap}px gap before solid at x=${s.x} (max ${MAX_GAP})`);
+      assert.ok(gap <= MAX_GAP, `level ${i}: ${gap}px gap before ground at x=${s.x} (max ${MAX_GAP})`);
       reach = Math.max(reach, s.x + s.w);
     }
-    assert.ok(reach >= level.widthPx, `level ${i} path stops at ${reach}, level is ${level.widthPx} wide`);
+    assert.ok(reach >= level.widthPx, `level ${i} ground stops at ${reach}, level is ${level.widthPx} wide`);
   });
 });
 
