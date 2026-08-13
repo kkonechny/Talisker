@@ -175,7 +175,12 @@ export function drawSolids(ctx, solids, camX, levelIndex) {
   }
 }
 
-function outlinedText(ctx, text, x, y, color = '#fdf6ec', align = 'left') {
+/**
+ * Shared retro text style: 8px monospace with a 1px dark drop-shadow so it
+ * reads on any background. Exported so the title/initials screens (which
+ * don't go through drawHUD) can match the in-level HUD's look.
+ */
+export function outlinedText(ctx, text, x, y, color = '#fdf6ec', align = 'left') {
   ctx.font = '8px monospace';
   ctx.textBaseline = 'top';
   ctx.textAlign = align;
@@ -199,8 +204,12 @@ function meterColor(value) {
  */
 export const MUTE_HIT_BOX = { x: SCREEN_W - 20, y: 0, w: 20, h: 20 };
 
-/** Small speaker glyph: an open arc when live, a red slash when muted. */
-function drawMuteIcon(ctx, muted) {
+/**
+ * Small speaker glyph: an open arc when live, a red slash when muted.
+ * Exported so scenes that don't call drawHUD (title, initials) can still
+ * draw the same top-right mute icon main.js's global tap handler hit-tests.
+ */
+export function drawMuteIcon(ctx, muted) {
   const cx = SCREEN_W - 10;
   const cy = 10;
   ctx.save();

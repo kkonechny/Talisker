@@ -1,10 +1,13 @@
-// Bootstrap: builds the shared `game` object, wires engine + input, and boots
-// straight into a level. The title screen and full flow arrive in Task 9.
+// Bootstrap: builds the shared `game` object, wires engine + input, and
+// drives the full flow: title -> L1 -> boss1 -> L2 -> boss2 -> L3 -> boss3 ->
+// initials -> title (with the updated board), no wrap.
 //
-// Flow seams (both live here, nowhere else):
-//   level cleared      -> game.onLevelEnd(game)       -> that level's boss
-//   reflection trapped -> game.onBossContained(game)  -> the next level
-// Task 9 replaces the L3 branch of onBossContained with the initials scene.
+// Flow seams (all live here, nowhere else):
+//   level cleared       -> game.onLevelEnd(game)       -> that level's boss
+//   reflection trapped   -> game.onBossContained(game)  -> next level, or
+//                           (after the last boss) the initials scene
+//   title tapped/started -> game.onTitleStart(game)     -> fresh run, level 1
+//   initials submitted   -> game.onInitialsSubmit(game) -> back to title
 
 import { createEngine } from './engine.js';
 import { createInput } from './input.js';
@@ -12,6 +15,7 @@ import { createScore } from './scoring.js';
 import { createMeter } from './stringMeter.js';
 import { createLevelScene } from './scenes.js';
 import { createBossScene } from './bossScene.js';
+import { createTitleScene, createInitialsScene } from './menuScenes.js';
 import { LEVELS } from './levels.js';
 import { createAudio } from './audio.js';
 import { MUTE_HIT_BOX } from './render.js';
@@ -37,9 +41,20 @@ function requestedLevelIndex() {
   return Math.min(LEVELS.length - 1, Math.max(0, n - 1));
 }
 
+/** Whether `?level=` was explicitly given (vs. just defaulting to index 0). */
+function levelRequested() {
+  return params.get('level') !== null;
+}
+
 /** `?boss=1` — dev shortcut for booting straight into that level's boss fight. */
 function bossRequested() {
   const raw = params.get('boss');
+  return raw !== null && raw !== '0' && raw !== 'false';
+}
+
+/** `?scores=1` — dev shortcut: jump straight to initials with a fake score. */
+function scoresRequested() {
+  const raw = params.get('scores');
   return raw !== null && raw !== '0' && raw !== 'false';
 }
 
@@ -54,9 +69,15 @@ const game = {
   audio: createAudio(),
   input,
   engine,
+  // The title/initials scenes hit-test their own pointer taps (start button,
+  // per-letter arrows) with the same canvas-scale math main.js uses for the
+  // mute icon below, so they need the element itself.
+  canvas,
   scene: null,
   onLevelEnd: null,
   onBossContained: null,
+  onTitleStart: null,
+  onInitialsSubmit: null,
 };
 
 // Mobile autoplay policy: the AudioContext can only start/resume from inside
@@ -104,19 +125,58 @@ function startBoss(index) {
   engine.setScene(game.scene);
 }
 
+function showTitle() {
+  game.scene = createTitleScene(game);
+  engine.setScene(game.scene);
+}
+
+function showInitials() {
+  game.scene = createInitialsScene(game);
+  engine.setScene(game.scene);
+}
+
+/** A fresh run: new score/meter, back to level 1. */
+function startGame() {
+  game.score = createScore();
+  game.meter = createMeter();
+  startLevel(0);
+}
+
 // Clearing a level hands off to that level's boss.
 game.onLevelEnd = (g) => {
   startBoss(g.levelIndex);
 };
 
-// Containing a boss advances to the next level. Task 9 sends the L3 boss to
-// the initials/leaderboard scene instead of wrapping.
+// Containing a boss advances to the next level — except after the last
+// boss (L3), which goes to the initials/leaderboard scene instead of
+// wrapping back to level 1.
 game.onBossContained = (g) => {
-  startLevel((g.levelIndex + 1) % LEVELS.length);
+  if (g.levelIndex >= LEVELS.length - 1) {
+    showInitials();
+  } else {
+    startLevel(g.levelIndex + 1);
+  }
 };
 
-if (bossRequested()) startBoss(game.levelIndex);
-else startLevel(game.levelIndex);
+// Tapping/pressing start on the title screen begins a fresh run.
+game.onTitleStart = () => startGame();
+
+// Submitting initials returns to the title screen, which re-reads the
+// (now updated) local board on its own enter().
+game.onInitialsSubmit = () => showTitle();
+
+if (scoresRequested()) {
+  // Dev shortcut: skip straight to the initials scene with a fake score, so
+  // the picker/leaderboard can be exercised without playing the whole game.
+  game.score.points = 12345;
+  showInitials();
+} else if (bossRequested()) {
+  startBoss(game.levelIndex);
+} else if (levelRequested()) {
+  startLevel(game.levelIndex);
+} else {
+  showTitle();
+}
 engine.start();
 
 // Handy during development (and for the boss/flow tasks): inspect live state

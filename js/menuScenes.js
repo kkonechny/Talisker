@@ -1,0 +1,352 @@
+// Title screen and arcade initials-entry scene. Browser-only glue (draws,
+// and listens for pointer/keyboard) — same shape as scenes.js/bossScene.js:
+// createXScene(game) -> { enter, update, render }.
+//
+// Flow seams, wired in main.js exactly like onLevelEnd/onBossContained:
+//   title start     -> game.onTitleStart(game)     -> fresh run, level 1
+//   initials submit  -> game.onInitialsSubmit(game) -> back to (updated) title
+//
+// No `window`/`document`/`fetch` at *import* time — the pointer/keyboard
+// listeners are only attached once a scene's enter() actually runs in a
+// browser, same discipline as input.js/audio.js.
+
+import { LEVELS } from './levels.js';
+import { drawSprite } from './sprites.js';
+import { drawSky, outlinedText, drawMuteIcon, MUTE_HIT_BOX } from './render.js';
+import { getLocalScores, saveLocalScore, getLastInitials, saveLastInitials } from './leaderboard.js';
+import { rankTitle } from './scoring.js';
+import { ANIM_FRAME_TIME, dropActionInputs } from './sceneShared.js';
+
+const SCREEN_W = 320;
+const SCREEN_H = 180;
+
+/** Dusk sky for the menu screens — distinct from any level's daytime sky. */
+const MENU_SKY = ['#1c2333', '#324066', '#4a5f8a'];
+
+/** Deterministic-looking twinkle positions for the title's decorative shimmer. */
+const SHIMMER_SEEDS = Array.from({ length: 10 }, (_, i) => i);
+
+/**
+ * Maps a pointer event to internal 320x180 canvas coordinates. Identical math
+ * to main.js's mute hit-test: getBoundingClientRect + scale into the fixed
+ * internal resolution the canvas is drawn at (then stretched via CSS).
+ */
+function toCanvasCoords(e, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * SCREEN_W,
+    y: ((e.clientY - rect.top) / rect.height) * SCREEN_H,
+  };
+}
+
+function inBox(x, y, box) {
+  return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+}
+
+// ---------------------------------------------------------------------------
+// Title
+// ---------------------------------------------------------------------------
+
+export function createTitleScene(game) {
+  let worldTime = 0;
+  let catAnimTime = 0;
+  let board = [];
+  let started = false;
+  let onPointerDown = null;
+
+  function attachListeners() {
+    if (onPointerDown || !game.canvas) return;
+    onPointerDown = (e) => {
+      const { x, y } = toCanvasCoords(e, game.canvas);
+      if (inBox(x, y, MUTE_HIT_BOX)) return; // main.js's own listener owns this tap
+      triggerStart();
+    };
+    game.canvas.addEventListener('pointerdown', onPointerDown);
+  }
+
+  function removeListeners() {
+    if (onPointerDown && game.canvas) {
+      game.canvas.removeEventListener('pointerdown', onPointerDown);
+    }
+    onPointerDown = null;
+  }
+
+  function triggerStart() {
+    if (started) return; // mash-guard: only the first trigger fires
+    started = true;
+    removeListeners();
+    game.onTitleStart?.(game);
+  }
+
+  function enter() {
+    // Never inherit a press latched during whatever scene led here (initials,
+    // or a fresh page load with nothing latched at all).
+    dropActionInputs(game.input);
+    if (game.input) game.input.consume('pause');
+    worldTime = 0;
+    catAnimTime = 0;
+    started = false;
+    board = getLocalScores(window.localStorage);
+    game.audio?.play('title');
+    attachListeners();
+  }
+
+  function update(dt, input) {
+    worldTime += dt;
+    catAnimTime += dt;
+    if (!started && (input.justPressed('jump') || input.justPressed('pounce'))) {
+      triggerStart();
+    }
+    // Title never reads movement/pause; drop anything latched this frame so
+    // it can't replay once the level scene mounts (mash-test hygiene).
+    dropActionInputs(input);
+    input.consume('pause');
+  }
+
+  function drawLogo(ctx) {
+    ctx.save();
+    ctx.translate(SCREEN_W / 2, 20);
+    ctx.scale(1.7, 1.5);
+    outlinedText(ctx, 'TALISKER', 0, 0, '#fdf6ec', 'center');
+    ctx.restore();
+    outlinedText(ctx, 'CEILING MARSHALL', SCREEN_W / 2, 34, '#e8c04a', 'center');
+  }
+
+  function drawShimmer(ctx) {
+    const frame = Math.floor(worldTime / 0.2);
+    for (const seed of SHIMMER_SEEDS) {
+      // Render-only randomness: pure decoration, never read back for logic.
+      const x = Math.round(((seed * 53 + frame * 7) % (SCREEN_W - 20)) + 10);
+      const y = 44 + Math.round(((seed * 31 + frame * 3) % 30));
+      drawSprite(ctx, 'reflection', frame + seed, x, y);
+    }
+  }
+
+  function drawCat(ctx) {
+    const frameTime = ANIM_FRAME_TIME.cat_idle;
+    drawSprite(ctx, 'cat_idle', Math.floor(catAnimTime / frameTime), SCREEN_W / 2 - 12, 46);
+  }
+
+  function drawPrompt(ctx) {
+    if (Math.floor(worldTime * 2) % 2 === 0) {
+      outlinedText(ctx, 'TAP TO START', SCREEN_W / 2, 78, '#fdf6ec', 'center');
+    }
+  }
+
+  function drawBoard(ctx) {
+    const top = 92;
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,22,30,0.55)';
+    ctx.fillRect(8, top - 4, SCREEN_W - 16, SCREEN_H - top - 4);
+    ctx.restore();
+
+    outlinedText(ctx, 'TOP SCORES', SCREEN_W / 2, top, '#e8c04a', 'center');
+
+    if (board.length === 0) {
+      outlinedText(ctx, 'NO SCORES YET', SCREEN_W / 2, top + 16, '#fdf6ec', 'center');
+      outlinedText(ctx, 'BE THE FIRST, TALISKER BELIEVES IN YOU', SCREEN_W / 2, top + 28, '#fdf6ec', 'center');
+      return;
+    }
+
+    board.forEach((entry, i) => {
+      const y = top + 12 + i * 8;
+      const rank = String(i + 1).padStart(2, ' ');
+      const score = String(Math.floor(entry.score)).padStart(6, '0');
+      let line = `${rank}. ${entry.name}  ${score}`;
+      const title = rankTitle(i);
+      if (title) line += `  ${title}`;
+      outlinedText(ctx, line, 16, y, i === 0 ? '#e8c04a' : '#fdf6ec', 'left');
+    });
+  }
+
+  function render(ctx) {
+    drawSky(ctx, MENU_SKY);
+    drawShimmer(ctx);
+    drawLogo(ctx);
+    drawCat(ctx);
+    drawPrompt(ctx);
+    drawBoard(ctx);
+    drawMuteIcon(ctx, Boolean(game.audio?.muted));
+  }
+
+  return { enter, update, render };
+}
+
+// ---------------------------------------------------------------------------
+// Initials entry
+// ---------------------------------------------------------------------------
+
+const LETTER_W = 24;
+const LETTER_GAP = 16;
+const LETTER_Y = 84;
+const ARROW_H = 12;
+
+function slotRects() {
+  const totalW = 3 * LETTER_W + 2 * LETTER_GAP;
+  const startX = (SCREEN_W - totalW) / 2;
+  const rects = [];
+  for (let i = 0; i < 3; i++) {
+    const x = startX + i * (LETTER_W + LETTER_GAP);
+    rects.push({
+      slot: i,
+      x,
+      up: { x, y: LETTER_Y - ARROW_H - 2, w: LETTER_W, h: ARROW_H },
+      down: { x, y: LETTER_Y + 16 + 2, w: LETTER_W, h: ARROW_H },
+    });
+  }
+  return rects;
+}
+
+function cycleChar(ch, dir) {
+  const code = ch.charCodeAt(0) - 65;
+  return String.fromCharCode(((code + dir + 26) % 26) + 65);
+}
+
+export function createInitialsScene(game) {
+  let letters = ['A', 'A', 'A'];
+  let slotIndex = 0;
+  let worldTime = 0;
+  let submitted = false;
+  let onPointerDown = null;
+  let onKeyDown = null;
+
+  function cycleLetter(slot, dir) {
+    letters[slot] = cycleChar(letters[slot], dir);
+    game.audio?.play('string');
+  }
+
+  function attachListeners() {
+    if (!onPointerDown && game.canvas) {
+      onPointerDown = (e) => {
+        const { x, y } = toCanvasCoords(e, game.canvas);
+        for (const r of slotRects()) {
+          if (inBox(x, y, r.up)) {
+            slotIndex = r.slot;
+            cycleLetter(r.slot, 1);
+            return;
+          }
+          if (inBox(x, y, r.down)) {
+            slotIndex = r.slot;
+            cycleLetter(r.slot, -1);
+            return;
+          }
+        }
+      };
+      game.canvas.addEventListener('pointerdown', onPointerDown);
+    }
+
+    if (!onKeyDown) {
+      // input.js has no up/down/enter actions (ArrowUp aliases to the
+      // gameplay "jump" action, and ArrowDown/Enter aren't mapped at all), so
+      // the picker owns these three keys directly rather than going through
+      // game.input. ArrowUp still also latches input.js's "jump" (its own
+      // window keydown listener runs first, since it was registered at
+      // module load, before this one) — we immediately consume that phantom
+      // latch here so ArrowUp only ever cycles the letter, never also
+      // double-fires the jump-button confirm on the very same press.
+      onKeyDown = (e) => {
+        if (e.code === 'ArrowUp') {
+          e.preventDefault();
+          cycleLetter(slotIndex, 1);
+          game.input?.consume('jump');
+        } else if (e.code === 'ArrowDown') {
+          e.preventDefault();
+          cycleLetter(slotIndex, -1);
+        } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          submit();
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+    }
+  }
+
+  /** Torn down the moment we leave (submit) — never left dangling on `window`. */
+  function removeListeners() {
+    if (onPointerDown && game.canvas) game.canvas.removeEventListener('pointerdown', onPointerDown);
+    onPointerDown = null;
+    if (onKeyDown) window.removeEventListener('keydown', onKeyDown);
+    onKeyDown = null;
+  }
+
+  function submit() {
+    if (submitted) return; // mash-guard: Enter/jump mashed at once only fires once
+    submitted = true;
+    removeListeners();
+
+    const name = letters.join('');
+    saveLastInitials(window.localStorage, name);
+    saveLocalScore(window.localStorage, { name, score: game.score.points });
+    // Seam for Task 10: submitScore(name, game.score.points) posts the same
+    // entry to the shared Supabase leaderboard. Local save above is
+    // unconditional and never blocks on network.
+    game.audio?.play('fanfare');
+    game.onInitialsSubmit?.(game);
+  }
+
+  function enter() {
+    dropActionInputs(game.input);
+    if (game.input) game.input.consume('pause');
+    letters = getLastInitials(window.localStorage).split('');
+    slotIndex = 0;
+    worldTime = 0;
+    submitted = false;
+    attachListeners();
+  }
+
+  function update(dt, input) {
+    worldTime += dt;
+    if (submitted) return; // scene is about to be swapped out by main.js
+
+    if (input.justPressed('left')) {
+      input.consume('left');
+      slotIndex = (slotIndex + 2) % 3;
+    }
+    if (input.justPressed('right')) {
+      input.consume('right');
+      slotIndex = (slotIndex + 1) % 3;
+    }
+    if (input.justPressed('jump')) {
+      input.consume('jump');
+      submit();
+    }
+    // Nothing else here reads movement/pounce/pause; drop it so it can't
+    // replay once the title scene mounts.
+    dropActionInputs(input);
+    input.consume('pause');
+  }
+
+  function render(ctx) {
+    drawSky(ctx, MENU_SKY);
+    outlinedText(ctx, 'NEW HIGH SCORE!', SCREEN_W / 2, 20, '#e8c04a', 'center');
+    outlinedText(ctx, String(Math.floor(game.score.points)).padStart(6, '0'), SCREEN_W / 2, 32, '#fdf6ec', 'center');
+    outlinedText(ctx, 'ENTER YOUR INITIALS', SCREEN_W / 2, 58, '#fdf6ec', 'center');
+
+    const blink = Math.floor(worldTime * 3) % 2 === 0;
+    for (const r of slotRects()) {
+      const active = r.slot === slotIndex;
+      if (active) {
+        outlinedText(ctx, '▲', r.x + LETTER_W / 2, r.up.y, '#e8c04a', 'center');
+        outlinedText(ctx, '▼', r.x + LETTER_W / 2, r.down.y, '#e8c04a', 'center');
+      }
+      const color = active && !blink ? '#20242e' : active ? '#e8c04a' : '#fdf6ec';
+      ctx.save();
+      ctx.translate(r.x + LETTER_W / 2, LETTER_Y);
+      ctx.scale(1.6, 1.6);
+      outlinedText(ctx, letters[r.slot], 0, 0, color, 'center');
+      ctx.restore();
+      if (active) {
+        ctx.fillStyle = '#e8c04a';
+        ctx.fillRect(r.x + 2, LETTER_Y + 14, LETTER_W - 4, 1);
+      }
+    }
+
+    outlinedText(ctx, '◄ ► SELECT', SCREEN_W / 2, 140, '#b9b9c3', 'center');
+    outlinedText(ctx, '▲ ▼ CHANGE LETTER', SCREEN_W / 2, 150, '#b9b9c3', 'center');
+    outlinedText(ctx, 'ENTER / JUMP TO CONFIRM', SCREEN_W / 2, 160, '#b9b9c3', 'center');
+
+    drawMuteIcon(ctx, Boolean(game.audio?.muted));
+  }
+
+  return { enter, update, render };
+}
