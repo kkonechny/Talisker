@@ -394,15 +394,34 @@ export const SPRITES = {
 // Rendering
 // ---------------------------------------------------------------------------
 
-/** `name|frame|flip` -> offscreen canvas. Populated lazily on first draw. */
+/** `name|index|flip` -> offscreen canvas. Populated lazily on first draw. */
 const frameCache = new Map();
 
-function frameData(name, frame) {
+/**
+ * Wrap an arbitrary frame number into a valid index for `name`. Callers are
+ * expected to pass a free-running animation counter, so this is the single
+ * place that normalizes it — everything downstream (including the frame cache
+ * key) must use the wrapped index, or the cache would grow without bound.
+ * Pure: safe to call in Node.
+ */
+export function frameIndex(name, frame) {
   const frames = SPRITES[name];
-  if (!frames) throw new Error(`drawSprite: unknown sprite "${name}"`);
+  if (!frames) throw new Error(`sprites: unknown sprite "${name}"`);
   const n = frames.length;
-  const i = ((Math.floor(frame) % n) + n) % n;
-  return frames[i];
+  const f = Number.isFinite(frame) ? Math.floor(frame) : 0;
+  return ((f % n) + n) % n;
+}
+
+/**
+ * Cache key for a baked frame. Exported so the wrapping contract is testable
+ * without a canvas: equivalent frames must produce an identical key.
+ */
+export function frameCacheKey(name, frame, flip = false) {
+  return `${name}|${frameIndex(name, frame)}|${flip ? 1 : 0}`;
+}
+
+function frameData(name, frame) {
+  return SPRITES[name][frameIndex(name, frame)];
 }
 
 /** Pixel dimensions of a sprite. Safe to call in Node. */
@@ -411,8 +430,8 @@ export function spriteSize(name) {
   return { w: rows[0].length, h: rows.length };
 }
 
-function bakeFrame(name, frame, flip) {
-  const rows = frameData(name, frame);
+function bakeFrame(name, index, flip) {
+  const rows = SPRITES[name][index];
   const w = rows[0].length;
   const h = rows.length;
 
@@ -443,14 +462,17 @@ function bakeFrame(name, frame, flip) {
 }
 
 /**
- * Draw a sprite frame at integer coordinates. Each (name, frame, flip)
- * combination is baked to an offscreen canvas the first time it is drawn.
+ * Draw a sprite frame at integer coordinates. `frame` may be a free-running
+ * animation counter; it is wrapped to a valid index first, so each
+ * (name, wrapped index, flip) combination is baked to an offscreen canvas
+ * exactly once and the cache stays bounded.
  */
 export function drawSprite(ctx, name, frame = 0, x = 0, y = 0, flip = false) {
-  const key = `${name}|${frame}|${flip ? 1 : 0}`;
+  const index = frameIndex(name, frame);
+  const key = `${name}|${index}|${flip ? 1 : 0}`;
   let canvas = frameCache.get(key);
   if (!canvas) {
-    canvas = bakeFrame(name, frame, flip);
+    canvas = bakeFrame(name, index, flip);
     frameCache.set(key, canvas);
   }
   ctx.drawImage(canvas, Math.round(x), Math.round(y));
