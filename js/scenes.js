@@ -85,8 +85,9 @@ function comboLabel(combo) {
  * Drop any latched jump/pounce press that no branch will act on this frame.
  * `justPressed` latches until consumed, so without this a press made during a
  * pounce, flop, clear card or pause would replay later — even in the next level.
+ * Exported so the boss scene (js/bossScene.js) follows the exact same rule.
  */
-function dropActionInputs(input) {
+export function dropActionInputs(input) {
   if (!input) return;
   input.consume('jump');
   input.consume('pounce');

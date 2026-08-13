@@ -214,10 +214,13 @@ export function drawHUD(ctx, hud) {
   ctx.fillStyle = meterColor(hud.meterValue);
   ctx.fillRect(barX, barY, Math.max(0, Math.round((hud.meterValue / 100) * barW)), 4);
 
-  const seconds = Math.max(0, Math.ceil(hud.timeRemaining));
-  const mm = Math.floor(seconds / 60);
-  const ss = String(seconds % 60).padStart(2, '0');
-  outlinedText(ctx, `${mm}:${ss}`, SCREEN_W / 2, 4, seconds <= 10 ? '#e8c04a' : '#fdf6ec', 'center');
+  // `timeRemaining: null` hides the clock entirely (the boss fight is untimed).
+  if (hud.timeRemaining != null) {
+    const seconds = Math.max(0, Math.ceil(hud.timeRemaining));
+    const mm = Math.floor(seconds / 60);
+    const ss = String(seconds % 60).padStart(2, '0');
+    outlinedText(ctx, `${mm}:${ss}`, SCREEN_W / 2, 4, seconds <= 10 ? '#e8c04a' : '#fdf6ec', 'center');
+  }
 
   // Level name card for the first couple of seconds (never on top of a card).
   if (hud.nameTimer > 0 && !hud.message) {
