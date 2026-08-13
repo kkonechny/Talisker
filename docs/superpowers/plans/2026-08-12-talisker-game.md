@@ -292,7 +292,7 @@ test('rank titles are exact', () => {
 - Scene behavior: title screen shows shared board when `fetchTop10` succeeds (with `☁` marker), local board otherwise (`offline scores` label + tap-to-retry).
 
 - [ ] **Step 1: Write failing tests** with a mock `fetchFn` asserting: exact URL/headers/method/body; timeout abort produces `null`/`false`; non-2xx produces `null`/`false`; name sanitization (`'ab!'` → rejected/uppercased to valid or false — spec: uppercase, strip non-letters, must be exactly 3 after cleaning else reject); score clamping. Run → FAIL.
-- [ ] **Step 2: Implement**, run `node --test tests/leaderboard.test.mjs` → PASS. Also run full suite: `node --test tests/` → all PASS.
+- [ ] **Step 2: Implement**, run `node --test tests/leaderboard.test.mjs` → PASS. Also run full suite: `node --test tests/*.test.mjs` → all PASS.
 - [ ] **Step 3: Wire scenes** to use shared board with local fallback.
 - [ ] **Step 4: Supabase setup (with the user)** — guide creating the free project; SQL to run in their dashboard (documented in README): create `scores` table (`name char(3) not null check (name ~ '^[A-Z]{3}$')`, `score int not null check (score between 0 and 1000000)`, `created_at timestamptz default now()`), enable RLS, policies: anon `insert` and `select` only. Put URL + anon key into `js/config.js`. (Anon key in client is standard Supabase practice; RLS prevents update/delete.)
 - [ ] **Step 5: End-to-end test** — submit a real score from the browser, see it on the title board from a second browser profile.
@@ -306,7 +306,7 @@ test('rank titles are exact', () => {
 **Interfaces:** none new.
 
 - [ ] **Step 1: Polish pass** — landscape hint verified on portrait; pause button/visibility pause; favicon (pixel Talisker head as inline data-URI); page `<title>Talisker: Ceiling Marshall</title>`; disable double-tap zoom; test at iPhone SE (667×375) and desktop sizes.
-- [ ] **Step 2: Full test suite + full playthrough** — `node --test tests/` all PASS; complete 3-level run on emulated phone; verify offline mode (DevTools offline → game plays, local board shows).
+- [ ] **Step 2: Full test suite + full playthrough** — `node --test tests/*.test.mjs` all PASS; complete 3-level run on emulated phone; verify offline mode (DevTools offline → game plays, local board shows).
 - [ ] **Step 3: Write `README.md`** — what the game is (with the Ceiling Marshall lore), controls, local dev (`python3 -m http.server`), test command, Supabase setup SQL, deploy notes.
 - [ ] **Step 4: Deploy (with the user)** — create GitHub repo `Talisker` under their account, push `main`, enable GitHub Pages (Deploy from branch, `main`, `/`), verify the public URL on a real phone if possible.
 - [ ] **Step 5: Commit & tag** — `git commit -am "docs: README + polish" && git tag v1.0.0 && git push --tags`

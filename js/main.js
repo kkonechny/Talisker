@@ -1,14 +1,16 @@
-// Bootstrap: wires engine + input together and runs a placeholder test
-// scene (gray sky, a square driven by input, FPS counter) so Task 1 can be
-// verified end-to-end before real scenes exist.
+// Bootstrap: builds the shared `game` object, wires engine + input, and boots
+// straight into a level. The title screen and full flow arrive in Task 9; the
+// boss scene hooks into `game.onLevelEnd` in Task 7.
 
 import { createEngine } from './engine.js';
 import { createInput } from './input.js';
+import { createScore } from './scoring.js';
+import { createMeter } from './stringMeter.js';
+import { createLevelScene } from './scenes.js';
+import { LEVELS } from './levels.js';
 
 const WIDTH = 320;
 const HEIGHT = 180;
-const SQUARE_SIZE = 12;
-const SPEED = 80; // px/sec at internal resolution
 
 function resize() {
   const scale = Math.max(1, Math.floor(Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)));
@@ -17,54 +19,46 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-const testScene = {
-  x: (WIDTH - SQUARE_SIZE) / 2,
-  y: (HEIGHT - SQUARE_SIZE) / 2,
-  fps: 0,
-  frameCount: 0,
-  lastFpsTime: 0,
-
-  enter() {
-    this.x = (WIDTH - SQUARE_SIZE) / 2;
-    this.y = (HEIGHT - SQUARE_SIZE) / 2;
-    this.lastFpsTime = performance.now();
-  },
-
-  update(dt, input) {
-    if (input.state.left) this.x -= SPEED * dt;
-    if (input.state.right) this.x += SPEED * dt;
-    if (input.state.jump) this.y -= SPEED * dt;
-    if (input.state.pounce) this.y += SPEED * dt;
-    this.x = Math.max(0, Math.min(WIDTH - SQUARE_SIZE, this.x));
-    this.y = Math.max(0, Math.min(HEIGHT - SQUARE_SIZE, this.y));
-  },
-
-  render(ctx) {
-    ctx.fillStyle = '#8fb8d8';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    ctx.fillStyle = '#202030';
-    ctx.fillRect(this.x, this.y, SQUARE_SIZE, SQUARE_SIZE);
-
-    this.frameCount++;
-    const now = performance.now();
-    const elapsed = now - this.lastFpsTime;
-    if (elapsed >= 500) {
-      this.fps = (this.frameCount * 1000) / elapsed;
-      this.frameCount = 0;
-      this.lastFpsTime = now;
-    }
-
-    ctx.fillStyle = '#fff';
-    ctx.font = '8px monospace';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`FPS: ${this.fps.toFixed(0)}`, 4, 4);
-  },
-};
+/** `?level=1..3` — dev shortcut for jumping straight into a stage. */
+function requestedLevelIndex() {
+  const raw = new URLSearchParams(window.location.search).get('level');
+  if (raw === null) return 0;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(LEVELS.length - 1, Math.max(0, n - 1));
+}
 
 const canvas = document.getElementById('game');
 const input = createInput(canvas);
 const engine = createEngine(canvas, input);
 
-engine.setScene(testScene);
+const game = {
+  score: createScore(),
+  meter: createMeter(),
+  levelIndex: requestedLevelIndex(),
+  audio: null, // Task 8
+  input,
+  engine,
+  scene: null,
+  onLevelEnd: null,
+};
+
+function startLevel(index) {
+  game.levelIndex = index;
+  game.meter.refill(100);
+  game.scene = createLevelScene(game, index);
+  engine.setScene(game.scene);
+}
+
+// The single transition seam. Task 7 replaces this body with
+// "boss scene -> then advance"; nothing in scenes.js needs to change.
+game.onLevelEnd = (g) => {
+  startLevel((g.levelIndex + 1) % LEVELS.length);
+};
+
+startLevel(game.levelIndex);
 engine.start();
+
+// Handy during development (and for the boss/flow tasks): inspect live state
+// from the console.
+window.talisker = { game, engine, input };
