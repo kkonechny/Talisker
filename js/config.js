@@ -1,4 +1,5 @@
-// Supabase leaderboard config. Filled in by the leaderboard task; left blank
-// for now so the game runs fully offline (localStorage fallback).
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+// Supabase leaderboard config. The publishable key is a public client-side
+// credential by design; row-level security on the scores table restricts
+// anonymous access to select + insert only.
+export const SUPABASE_URL = 'https://gjdmzkxldbmogvfocugb.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_p7N3r_nM9wjduQ_9rqviSw_F9amwROV';
