@@ -196,6 +196,12 @@ export function createLevelScene(game, levelIndex) {
     return pounceTimer > 0;
   }
 
+  /** The clear card holds the pose, but gravity still applies (never freeze mid-air). */
+  function settlePlayer(dt) {
+    player.vx = 0;
+    stepBody(player, dt, nearbySolids());
+  }
+
   function nearActive(entity) {
     return entity.x > camX - ACTIVE_RANGE && entity.x < camX + SCREEN_W + ACTIVE_RANGE;
   }
@@ -369,6 +375,7 @@ export function createLevelScene(game, levelIndex) {
       if (flopTimer <= 0) respawn();
     } else if (mode === 'clear') {
       clearTimer -= dt;
+      settlePlayer(dt);
       updateEffects(dt);
       setAnim(chooseAnim());
       // Fire the transition last: onLevelEnd may swap this scene out.

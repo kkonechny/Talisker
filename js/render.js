@@ -244,6 +244,35 @@ export function drawMuteIcon(ctx, muted) {
 }
 
 /**
+ * Top-left pause tap target, in canvas-internal px — the touch-only mirror
+ * of the P/Escape key. Sits just under the score/string-meter row so it
+ * never overlaps them. Only drawn in the level/boss HUD (drawHUD), not the
+ * title/initials screens, since pause isn't meaningful there.
+ */
+export const PAUSE_HIT_BOX = { x: 4, y: 23, w: 14, h: 14 };
+
+/** Two vertical bars — the universal pause glyph, same drop-shadow style as outlinedText. */
+function drawPauseIcon(ctx) {
+  const { x, y, w, h } = PAUSE_HIT_BOX;
+  ctx.save();
+  ctx.fillStyle = 'rgba(32,36,46,0.55)';
+  ctx.fillRect(x, y, w, h);
+  const barW = 3;
+  const gap = 2;
+  const barH = 8;
+  const barY = y + (h - barH) / 2;
+  const leftX = x + w / 2 - gap / 2 - barW;
+  const rightX = x + w / 2 + gap / 2;
+  ctx.fillStyle = '#20242e';
+  ctx.fillRect(leftX + 1, barY + 1, barW, barH);
+  ctx.fillRect(rightX + 1, barY + 1, barW, barH);
+  ctx.fillStyle = '#fdf6ec';
+  ctx.fillRect(leftX, barY, barW, barH);
+  ctx.fillRect(rightX, barY, barW, barH);
+  ctx.restore();
+}
+
+/**
  * hud = { points, meterValue, timeRemaining, levelName, levelSubtitle,
  *         nameTimer, popups: [{x, y, text, life, color}],
  *         message, messageSub, muted }
@@ -299,6 +328,7 @@ export function drawHUD(ctx, hud) {
   }
 
   drawMuteIcon(ctx, Boolean(hud.muted));
+  drawPauseIcon(ctx);
 }
 
 export function drawSparkles(ctx, sparkles, camX) {

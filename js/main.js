@@ -18,7 +18,7 @@ import { createBossScene } from './bossScene.js';
 import { createTitleScene, createInitialsScene } from './menuScenes.js';
 import { LEVELS } from './levels.js';
 import { createAudio } from './audio.js';
-import { MUTE_HIT_BOX } from './render.js';
+import { MUTE_HIT_BOX, PAUSE_HIT_BOX } from './render.js';
 
 const WIDTH = 320;
 const HEIGHT = 180;
@@ -109,6 +109,21 @@ canvas.addEventListener('pointerdown', (e) => {
     y <= MUTE_HIT_BOX.y + MUTE_HIT_BOX.h
   ) {
     game.audio.toggleMute();
+    return;
+  }
+
+  // HUD pause icon: touch-only mirror of the P/Escape key (see render.js's
+  // PAUSE_HIT_BOX). A same-frame press+release synthesizes a tap — the level
+  // and boss scenes both read pause via input.justPressed('pause'), exactly
+  // like a quick keyboard press.
+  if (
+    x >= PAUSE_HIT_BOX.x &&
+    x <= PAUSE_HIT_BOX.x + PAUSE_HIT_BOX.w &&
+    y >= PAUSE_HIT_BOX.y &&
+    y <= PAUSE_HIT_BOX.y + PAUSE_HIT_BOX.h
+  ) {
+    input.press('pause', 'hud:pause-tap');
+    input.release('pause', 'hud:pause-tap');
   }
 });
 

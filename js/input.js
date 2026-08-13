@@ -116,5 +116,9 @@ export function createInput(canvas) {
     justPressedSet.delete(name);
   }
 
-  return { state, justPressed, consume };
+  // Exposed so non-DOM-button touch targets (e.g. the HUD's canvas-drawn
+  // pause icon in main.js) can drive an action exactly like a real key/touch
+  // source does — a press+release pair immediately latches justPressed()
+  // for the next scene.update(), same as a quick keyboard tap.
+  return { state, justPressed, consume, press, release };
 }
