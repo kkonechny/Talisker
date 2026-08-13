@@ -286,7 +286,17 @@ export function createInitialsScene(game) {
 
   function enter() {
     dropActionInputs(game.input);
-    if (game.input) game.input.consume('pause');
+    // dropActionInputs only drops jump/pounce. This scene is the first to
+    // ever read left/right justPressed (every gameplay scene only reads
+    // their held state), so a left/right press latched during ordinary
+    // platforming — released well before the run ended — would otherwise
+    // survive untouched and fire as a phantom slot-shift on this scene's
+    // very first frame. Drop it explicitly.
+    if (game.input) {
+      game.input.consume('left');
+      game.input.consume('right');
+      game.input.consume('pause');
+    }
     letters = getLastInitials(window.localStorage).split('');
     slotIndex = 0;
     worldTime = 0;

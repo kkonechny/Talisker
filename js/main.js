@@ -159,7 +159,9 @@ game.onBossContained = (g) => {
 };
 
 // Tapping/pressing start on the title screen begins a fresh run.
-game.onTitleStart = () => startGame();
+// `g` is unused (startGame() closes over `game` directly) but the seam
+// still takes it, matching onLevelEnd/onBossContained/onInitialsSubmit.
+game.onTitleStart = (g) => startGame();
 
 // Submitting initials returns to the title screen, which re-reads the
 // (now updated) local board on its own enter().
