@@ -221,6 +221,10 @@ export function createBoss(type, rng) {
         phaseTime -= cfg.attack;
         boss.phase = 'vulnerable';
         boss.vulnerable = true;
+        // Sub-frame safety: a beam's ttl runs out on the same clock as the
+        // phase, but clearing here means a live beam can never survive into
+        // the vulnerable window for even one frame.
+        boss.beams = [];
       }
     }
   }

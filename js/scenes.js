@@ -30,20 +30,26 @@ import {
   HAZARD_DAMAGE,
   STRING_REFILL,
 } from './entities.js';
-import { comboMultiplier } from './scoring.js';
 import { drawSprite } from './sprites.js';
 import { drawSky, drawParallax, drawSolids, drawHUD, drawSparkles } from './render.js';
+import {
+  PLAYER_W,
+  PLAYER_H,
+  SPRITE_DX,
+  SPRITE_DY,
+  POUNCE_TIME,
+  POUNCE_MIN_AIR,
+  INVULN_TIME,
+  FLOP_TIME,
+  ANIM_FRAME_TIME,
+  mulberry32,
+  clamp,
+  comboLabel,
+  dropActionInputs,
+  stepPopups,
+  stepSparkles,
+} from './sceneShared.js';
 
-const PLAYER_W = 20;
-const PLAYER_H = 14;
-// The 24x16 sprite is drawn 2px up and left of the 20x14 hitbox.
-const SPRITE_DX = -2;
-const SPRITE_DY = -2;
-
-const POUNCE_TIME = 0.45;
-const POUNCE_MIN_AIR = 0.08; // ignore the launch frame when checking "landed"
-const INVULN_TIME = 1;
-const FLOP_TIME = 1.1;
 const CLEAR_TIME = 2;
 const NAME_CARD_TIME = 2;
 const CAMERA_LEAD = 128; // player sits at 40% of the 320px screen
@@ -52,46 +58,6 @@ const WIGGLE_RANGE = 40; // butt-wiggle when a reflection is this close
 // Falling into a gap flops the cat (the game never hard-fails). Triggering at
 // the screen edge keeps the "-250" popup on screen.
 const PIT_Y = SCREEN_H;
-
-const ANIM_FRAME_TIME = {
-  cat_idle: 0.55,
-  cat_run: 0.09,
-  cat_wiggle: 0.12,
-};
-
-/** Tiny seeded PRNG so entity ctx randomness is deterministic per level. */
-function mulberry32(seed) {
-  let a = (seed + 0x6d2b79f5) >>> 0;
-  return function rng() {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function comboLabel(combo) {
-  const multiplier = comboMultiplier(combo);
-  const text = Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1);
-  return `x${text}!`;
-}
-
-/**
- * Drop any latched jump/pounce press that no branch will act on this frame.
- * `justPressed` latches until consumed, so without this a press made during a
- * pounce, flop, clear card or pause would replay later — even in the next level.
- * Exported so the boss scene (js/bossScene.js) follows the exact same rule.
- */
-export function dropActionInputs(input) {
-  if (!input) return;
-  input.consume('jump');
-  input.consume('pounce');
-}
 
 export function createLevelScene(game, levelIndex) {
   const level = LEVELS[levelIndex];
@@ -294,19 +260,8 @@ export function createLevelScene(game, levelIndex) {
   }
 
   function updateEffects(dt) {
-    for (const p of popups) {
-      p.y -= 18 * dt;
-      p.life -= dt / 0.9;
-    }
-    popups = popups.filter((p) => p.life > 0);
-
-    for (const s of sparkles) {
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vy += 220 * dt;
-      s.life -= dt;
-    }
-    sparkles = sparkles.filter((s) => s.life > 0);
+    popups = stepPopups(popups, dt);
+    sparkles = stepSparkles(sparkles, dt);
   }
 
   function updatePlay(dt, input) {

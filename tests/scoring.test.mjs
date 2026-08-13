@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createScore, rankTitle, comboMultiplier } from '../js/scoring.js';
+import { createScore, rankTitle, comboMultiplier, bossBonus } from '../js/scoring.js';
 
 test('single catch scores 100', () => {
   const s = createScore();
@@ -107,6 +107,20 @@ test('boss bonus is 1000 x (levelIndex + 1)', () => {
   assert.equal(s.points, 1000);
   s.addBossBonus(2);
   assert.equal(s.points, 1000 + 3000);
+});
+
+test('bossBonus() is the exact amount addBossBonus() pays', () => {
+  // The boss scene's victory card displays bossBonus(levelIndex); if the payout
+  // and the formula ever drift, the card lies to the player.
+  assert.equal(bossBonus(0), 1000);
+  assert.equal(bossBonus(1), 2000);
+  assert.equal(bossBonus(2), 3000);
+  for (const levelIndex of [0, 1, 2]) {
+    const s = createScore();
+    const before = s.points;
+    s.addBossBonus(levelIndex);
+    assert.equal(s.points - before, bossBonus(levelIndex));
+  }
 });
 
 test('time bonus is 10 x secondsRemaining, floored at 0', () => {

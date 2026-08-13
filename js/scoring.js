@@ -7,6 +7,7 @@ const COMBO_MULTIPLIER_CAP = 4;
 const CATCH_BASE = 100;
 const BILL_POINTS = 500;
 const FLOP_PENALTY = 250;
+const BOSS_BONUS_BASE = 1000;
 
 const RANK_TITLES = ['Ceiling Marshall', 'Deputy of Reflections', 'Sparkle Cadet'];
 
@@ -22,6 +23,15 @@ export function rankTitle(rankIndex) {
  */
 export function comboMultiplier(combo) {
   return Math.min(1 + 0.5 * (Math.max(1, combo) - 1), COMBO_MULTIPLIER_CAP);
+}
+
+/**
+ * Points for containing the boss of `levelIndex`. The single source of truth:
+ * addBossBonus() pays it and the boss scene's victory card displays it, so the
+ * two can never drift.
+ */
+export function bossBonus(levelIndex) {
+  return BOSS_BONUS_BASE * (levelIndex + 1);
 }
 
 export function createScore() {
@@ -56,7 +66,7 @@ export function createScore() {
     },
 
     addBossBonus(levelIndex) {
-      state.points += 1000 * (levelIndex + 1);
+      state.points += bossBonus(levelIndex);
     },
 
     addTimeBonus(secondsRemaining) {

@@ -125,13 +125,20 @@ test('onPounce while not vulnerable does nothing', () => {
 });
 
 test('a hit ends the vulnerable window and darts the boss elsewhere', () => {
-  const boss = createBoss('prism', seeded(7));
+  // rng 0.99 -> a dart target near the right wall, far from the 160 spawn.
+  const boss = createBoss('prism', () => 0.99);
   const startX = boss.x;
   boss.onPounce();
   assert.equal(boss.vulnerable, false);
-  assert.equal(boss.phase, 'dart');
-  run(boss, 1.0);
-  assert.notEqual(boss.x, startX);
+  assert.equal(boss.phase, 'dart', 'a landed hit must put the boss in its dart');
+  assert.deepEqual(boss.beams, [], 'the dart drops any beam it was holding');
+
+  run(boss, 0.8);
+  const moved = Math.abs(boss.x - startX);
+  // Drift alone could only manage 22px/s * 0.8s = 17.6px in that window, so a
+  // displacement past 60px can only be the dart. Deleting the dart fails here.
+  assert.ok(moved > 60, `expected a dart, got ${moved}px of travel`);
+  assert.equal(boss.vulnerable, false, 'still untouchable after the dart');
 });
 
 test('four pounces leave the boss at 16 and alive; the fifth contains it', () => {
@@ -352,6 +359,25 @@ test('glare darts twice as fast as prism', () => {
     Math.abs(durations[1] - durations[0] / 2) < 0.05,
     `glare dart ${durations[1]} should be half of prism's ${durations[0]}`,
   );
+});
+
+test('a live beam never coexists with a vulnerable boss, on any frame', () => {
+  for (const type of ['prism', 'disco', 'glare']) {
+    const boss = createBoss(type, seeded(23));
+    for (let i = 0; i < 240 * 20; i++) {
+      boss.update(DT, player);
+      // Halfway through, land a hit so the interrupted cycle is covered too.
+      if (i === 240 * 10 && boss.vulnerable) boss.onPounce();
+      const live = boss.beams.filter((b) => !b.telegraph);
+      assert.ok(
+        !(boss.vulnerable && live.length),
+        `${type}: ${live.length} live beam(s) while vulnerable at step ${i}`,
+      );
+      for (const b of boss.beams) {
+        assert.ok(b.ttl > 0 || b.telegraph, `${type}: expired live beam kept at step ${i}`);
+      }
+    }
+  }
 });
 
 test('the boss stays inside the arena and dips into pounce range when vulnerable', () => {

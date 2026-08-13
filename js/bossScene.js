@@ -27,20 +27,27 @@ import {
   BOSS_START_SIZE,
   BOSS_CONTAIN_SIZE,
 } from './boss.js';
-import { comboMultiplier } from './scoring.js';
+import { bossBonus } from './scoring.js';
 import { drawSprite } from './sprites.js';
 import { drawSky, drawParallax, drawSolids, drawHUD, drawSparkles } from './render.js';
-import { dropActionInputs } from './scenes.js';
+import {
+  PLAYER_W,
+  PLAYER_H,
+  SPRITE_DX,
+  SPRITE_DY,
+  POUNCE_TIME,
+  POUNCE_MIN_AIR,
+  INVULN_TIME,
+  FLOP_TIME,
+  ANIM_FRAME_TIME,
+  mulberry32,
+  clamp,
+  comboLabel,
+  dropActionInputs,
+  stepPopups,
+  stepSparkles,
+} from './sceneShared.js';
 
-const PLAYER_W = 20;
-const PLAYER_H = 14;
-const SPRITE_DX = -2;
-const SPRITE_DY = -2;
-
-const POUNCE_TIME = 0.45;
-const POUNCE_MIN_AIR = 0.08;
-const INVULN_TIME = 1;
-const FLOP_TIME = 1.1;
 const INTRO_TIME = 2;
 const CARD_TIME = 2;
 /** Post-hit knockback so one pounce can never land two hits. */
@@ -61,12 +68,6 @@ const ARENA_SOLIDS = [
   { x: 224, y: 108, w: 56, h: 8 },
 ];
 
-const ANIM_FRAME_TIME = {
-  cat_idle: 0.55,
-  cat_run: 0.09,
-  cat_wiggle: 0.12,
-};
-
 /** Blob tints: [core, mid, outer]. Disco flickers through the rainbow instead. */
 const TINTS = {
   prism: ['#fdf6ec', '#9fd8f0', '#3f8fc4'],
@@ -77,31 +78,10 @@ const DISCO_CYCLE = ['#e35d6a', '#e8c04a', '#5aa15a', '#7ec8e3', '#a86ad0'];
 
 const BLOB_VERTS = 11;
 
-function mulberry32(seed) {
-  let a = (seed + 0x6d2b79f5) >>> 0;
-  return function rng() {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
 /** Deterministic 0..1 hash — the blob jitters without ever calling Math.random. */
 function hash01(i) {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
-}
-
-function comboLabel(combo) {
-  const multiplier = comboMultiplier(combo);
-  const text = Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1);
-  return `x${text}!`;
 }
 
 export function createBossScene(game, levelIndex) {
@@ -109,7 +89,9 @@ export function createBossScene(game, levelIndex) {
   if (!level) throw new Error(`bossScene: no level at index ${levelIndex}`);
 
   const rng = mulberry32(levelIndex + 101);
-  const bonus = 1000 * (levelIndex + 1);
+  // Same formula the score itself uses, so the card can never claim a number
+  // the player was not actually paid.
+  const bonus = bossBonus(levelIndex);
 
   const player = {
     x: ARENA_SPAWN_X,
@@ -121,7 +103,8 @@ export function createBossScene(game, levelIndex) {
     onGround: true,
   };
 
-  let boss = createBoss(level.bossType, rng);
+  // Built in enter(), like the level scene's entities — never before.
+  let boss = null;
   let mode = 'intro'; // intro | fight | flop | victory | card | paused
   let facing = 1;
   let anim = 'cat_idle';
@@ -302,19 +285,8 @@ export function createBossScene(game, levelIndex) {
   }
 
   function updateEffects(dt) {
-    for (const p of popups) {
-      p.y -= 18 * dt;
-      p.life -= dt / 0.9;
-    }
-    popups = popups.filter((p) => p.life > 0);
-
-    for (const s of sparkles) {
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vy += 220 * dt;
-      s.life -= dt;
-    }
-    sparkles = sparkles.filter((s) => s.life > 0);
+    popups = stepPopups(popups, dt);
+    sparkles = stepSparkles(sparkles, dt);
   }
 
   function updateFight(dt, input) {
