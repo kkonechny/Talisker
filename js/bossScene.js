@@ -270,6 +270,7 @@ export function createBossScene(game, levelIndex) {
       if (game.score.combo >= 2) {
         addPopup(comboLabel(game.score.combo), player.x + PLAYER_W / 2, player.y - 12);
       }
+      game.audio?.play('catch');
     }
     minions = minions.filter((m) => m.alive);
   }
@@ -554,11 +555,15 @@ export function createBossScene(game, levelIndex) {
     }
   }
 
-  /** Top-right containment gauge: size 64 -> 16 reads full -> empty. */
+  /**
+   * Top-right containment gauge: size 64 -> 16 reads full -> empty.
+   * barY sits below render.js's MUTE_HIT_BOX (y: 0-20) so the two HUD
+   * elements never paint over each other.
+   */
   function drawSizeBar(ctx) {
     const barW = 60;
     const barX = SCREEN_W - barW - 4;
-    const barY = 16;
+    const barY = 24;
     const span = BOSS_START_SIZE - BOSS_CONTAIN_SIZE;
     const frac = clamp((boss.size - BOSS_CONTAIN_SIZE) / span, 0, 1);
     ctx.fillStyle = '#20242e';

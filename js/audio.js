@@ -119,10 +119,12 @@ const SFX = {
     tone(ctx, dest, { freq: 300, freqEnd: 70, type: 'square', duration: 0.35, gain: 0.32 });
   },
 
-  // Dramatic swell + hit — boss intro banner.
+  // Dramatic swell + hit — boss intro banner. Trimmed so the whole thing
+  // (including the noise tail's stop() at start+duration+0.02) lands at or
+  // under the 0.4s short-sfx budget.
   banner(ctx, dest) {
-    tone(ctx, dest, { freq: 110, freqEnd: 220, type: 'triangle', duration: 0.35, gain: 0.3 });
-    noise(ctx, dest, { start: 0.28, duration: 0.14, gain: 0.3, filterFreq: 1500 });
+    tone(ctx, dest, { freq: 110, freqEnd: 220, type: 'triangle', duration: 0.3, gain: 0.3 });
+    noise(ctx, dest, { start: 0.22, duration: 0.14, gain: 0.3, filterFreq: 1500 });
   },
 
   // Punchy thump — landing a pounce hit on the boss.
