@@ -13,9 +13,22 @@
 import { LEVELS } from './levels.js';
 import { drawSprite } from './sprites.js';
 import { drawSky, outlinedText, drawMuteIcon, MUTE_HIT_BOX } from './render.js';
-import { getLocalScores, saveLocalScore, getLastInitials, saveLastInitials } from './leaderboard.js';
+import {
+  getLocalScores,
+  saveLocalScore,
+  getLastInitials,
+  saveLastInitials,
+  fetchTop10,
+  submitScore,
+} from './leaderboard.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { rankTitle } from './scoring.js';
 import { ANIM_FRAME_TIME, dropActionInputs } from './sceneShared.js';
+
+/** Maps config.js's flat consts to the `{url, key}` shape leaderboard.js expects. */
+function sharedLeaderboardConfig() {
+  return { url: SUPABASE_URL, key: SUPABASE_ANON_KEY };
+}
 
 const SCREEN_W = 320;
 const SCREEN_H = 180;
@@ -25,6 +38,12 @@ const MENU_SKY = ['#1c2333', '#324066', '#4a5f8a'];
 
 /** Deterministic-looking twinkle positions for the title's decorative shimmer. */
 const SHIMMER_SEEDS = Array.from({ length: 10 }, (_, i) => i);
+
+/** Top y of the scores panel/header — shared by drawBoard() and the retry tap target. */
+const BOARD_TOP = 92;
+
+/** Tap target for "retry the shared fetch", drawn right-aligned on the header row. */
+const RETRY_HIT_BOX = { x: SCREEN_W - 96, y: BOARD_TOP - 2, w: 88, h: 10 };
 
 /**
  * Maps a pointer event to internal 320x180 canvas coordinates. Identical math
@@ -51,14 +70,40 @@ export function createTitleScene(game) {
   let worldTime = 0;
   let catAnimTime = 0;
   let board = [];
+  // 'local' covers both "haven't tried the shared fetch yet" and "fetch is
+  // still pending" — in both cases we show the local board, unlabeled, per
+  // spec. 'shared' = fetch succeeded, board holds the shared top-10.
+  // 'offline' = fetch failed/timed out, board still holds the local top-10.
+  let boardState = 'local';
   let started = false;
   let onPointerDown = null;
+  // Bumped on every fetch kickoff (enter + each retry tap) so a slow/late
+  // response from a superseded attempt can't clobber a newer one's result.
+  let fetchSeq = 0;
+
+  function refreshSharedBoard() {
+    const seq = ++fetchSeq;
+    fetchTop10(window.fetch.bind(window), sharedLeaderboardConfig()).then((result) => {
+      if (started || seq !== fetchSeq) return; // scene left, or superseded by a newer retry
+      if (result) {
+        board = result;
+        boardState = 'shared';
+      } else {
+        boardState = 'offline'; // board still holds the local list fetched on enter()
+      }
+    });
+  }
 
   function attachListeners() {
     if (onPointerDown || !game.canvas) return;
     onPointerDown = (e) => {
       const { x, y } = toCanvasCoords(e, game.canvas);
       if (inBox(x, y, MUTE_HIT_BOX)) return; // main.js's own listener owns this tap
+      if (boardState === 'offline' && inBox(x, y, RETRY_HIT_BOX)) {
+        boardState = 'local'; // back to "pending" while the retry is in flight
+        refreshSharedBoard();
+        return;
+      }
       triggerStart();
     };
     game.canvas.addEventListener('pointerdown', onPointerDown);
@@ -87,6 +132,8 @@ export function createTitleScene(game) {
     catAnimTime = 0;
     started = false;
     board = getLocalScores(window.localStorage);
+    boardState = 'local';
+    refreshSharedBoard();
     game.audio?.play('title');
     attachListeners();
   }
@@ -134,13 +181,20 @@ export function createTitleScene(game) {
   }
 
   function drawBoard(ctx) {
-    const top = 92;
+    const top = BOARD_TOP;
     ctx.save();
     ctx.fillStyle = 'rgba(20,22,30,0.55)';
     ctx.fillRect(8, top - 4, SCREEN_W - 16, SCREEN_H - top - 4);
     ctx.restore();
 
-    outlinedText(ctx, 'TOP SCORES', SCREEN_W / 2, top, '#e8c04a', 'center');
+    const header = boardState === 'offline' ? 'OFFLINE SCORES' : boardState === 'shared' ? 'TOP SCORES ☁' : 'TOP SCORES';
+    outlinedText(ctx, header, SCREEN_W / 2, top, '#e8c04a', 'center');
+    if (boardState === 'offline') {
+      // Plain text, no glyph: the canvas monospace font in some browsers
+      // doesn't carry U+21BB (↻) and falls back to an unrelated-looking tofu
+      // glyph, unlike the ▲▼◄► already used elsewhere on these screens.
+      outlinedText(ctx, 'TAP TO RETRY', SCREEN_W - 8, top, '#b9b9c3', 'right');
+    }
 
     if (board.length === 0) {
       outlinedText(ctx, 'NO SCORES YET', SCREEN_W / 2, top + 16, '#fdf6ec', 'center');
@@ -277,9 +331,13 @@ export function createInitialsScene(game) {
     const name = letters.join('');
     saveLastInitials(window.localStorage, name);
     saveLocalScore(window.localStorage, { name, score: game.score.points });
-    // Seam for Task 10: submitScore(name, game.score.points) posts the same
-    // entry to the shared Supabase leaderboard. Local save above is
-    // unconditional and never blocks on network.
+    // Fire-and-forget: posts the same entry to the shared Supabase
+    // leaderboard. The local save above is unconditional and already done —
+    // submitScore resolves false (never throws/rejects) on any failure
+    // (empty config, network, timeout), so there's nothing to await or
+    // catch here, and the title screen's own fetch will show the new score
+    // if this lands.
+    submitScore(window.fetch.bind(window), sharedLeaderboardConfig(), { name, score: game.score.points });
     game.audio?.play('fanfare');
     game.onInitialsSubmit?.(game);
   }
